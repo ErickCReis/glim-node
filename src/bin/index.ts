@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { cancel, intro, isCancel, log, select, text } from "@clack/prompts";
+import { isRuntime, runtimes } from "@core/bin/runtimes";
 import { isAppStructure } from "@core/bin/utils";
 import packageJson from "../../package.json" with { type: "json" };
 
@@ -60,6 +61,7 @@ async function getSelectedModule(moduleArg?: string, folderPath = "") {
 type CommandArgs = {
   module?: string;
   name?: string;
+  runtime?: string;
 };
 
 async function handleCommand(command: string, args: CommandArgs) {
@@ -67,7 +69,7 @@ async function handleCommand(command: string, args: CommandArgs) {
     case "create": {
       const projectName = await validateAndGetProjectName(args.name);
       const { createProject } = await import("./commands/create");
-      await createProject(projectName);
+      await createProject(projectName, validateRuntime(args.runtime));
       break;
     }
     case "migrate:gen": {
@@ -105,6 +107,15 @@ async function selectCommand(directCommand: string | undefined) {
   }
 
   return selectedCommand;
+}
+
+function validateRuntime(runtime?: string) {
+  if (runtime === undefined || isRuntime(runtime)) {
+    return runtime;
+  }
+
+  log.warn(`Runtime "${runtime}" inválido. Opções: ${Object.keys(runtimes).join(", ")}`);
+  return undefined;
 }
 
 async function validateAndGetProjectName(initialName?: string) {
@@ -159,6 +170,7 @@ async function main() {
     options: {
       module: { type: "string" },
       name: { type: "string" },
+      runtime: { type: "string" },
       version: {
         type: "boolean",
         short: "v",
@@ -175,6 +187,7 @@ async function main() {
   const commandArgs = {
     module: args.module,
     name: args.name,
+    runtime: args.runtime,
   } satisfies CommandArgs;
 
   try {

@@ -1,5 +1,5 @@
-import { mstask } from "@ms-task";
-import { createTask, deleteTask, getTask, getTasks } from "@ms-task/data-access/tasks";
+import { mstask } from "#ms-task/index.ts";
+import { createTask, deleteTask, getTask, getTasks } from "#ms-task/data-access/tasks.ts";
 
 export async function getTasksUseCase() {
   return await getTasks();

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -78,4 +78,17 @@ export async function withSuppressedOutput<T>(
     process.stdout.write = stdoutWrite;
     process.stderr.write = stderrWrite;
   }
+}
+
+export async function writeTemplate(templatesDir: string, runtime: string) {
+  const templateDir = path.join(templatesDir, runtime, "single-app");
+  await mkdir(path.join(templateDir, "docker"), { recursive: true });
+  await writeFile(
+    path.join(templateDir, "package.json"),
+    JSON.stringify({ name: "template-name", version: "1.0.0", runtime }, null, 2),
+  );
+  await writeFile(path.join(templateDir, ".env.example"), "APP_NAME=test\n");
+  await writeFile(path.join(templateDir, "_gitignore"), "node_modules\n");
+  await writeFile(path.join(templateDir, "docker", "init-app.sh"), "#!/bin/sh\n");
+  await writeFile(path.join(templateDir, "docker", "init-localstack.sh"), "#!/bin/sh\n");
 }

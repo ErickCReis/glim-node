@@ -1,5 +1,7 @@
 import { createFeature, type FeatureReturn } from "@core/_internal/features";
-import { cacheRequest, coreEnv, time } from "@core/helpers";
+import { cacheRequest } from "@core/helpers/cache-request";
+import { coreEnv } from "@core/helpers/env";
+import { time } from "@core/helpers/time";
 import type { Auth } from "@core/middleware/auth-middleware";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";

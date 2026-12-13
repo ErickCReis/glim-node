@@ -1,4 +1,4 @@
 import { start } from "glim-node/server";
-import { app } from "./app";
+import { app } from "./app.ts";
 
-start([app]);
+await start([app]);

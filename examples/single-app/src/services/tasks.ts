@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { app } from "../app";
-import { models } from "../db/models";
+import { app } from "../app.ts";
+import { models } from "../db/models/index.ts";
 
 export async function getTasks() {
   return await app.db.select().from(models.tasks);

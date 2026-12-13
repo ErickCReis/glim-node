@@ -1,7 +1,7 @@
-#!/bin/bash
+#!/bin/sh
 
-bun install --frozen-lockfile
+bun install
 
-bunx gn migrate:up
+bun run migrate:up
 
-bun dev
+bun run dev

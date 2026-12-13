@@ -1,4 +1,5 @@
 import type { ImAlive } from "@core/_internal/im-alive";
+import { runInRequestScope } from "@core/_internal/request-scope";
 import { errorHandler } from "@core/exceptions/error-handler";
 import type { AnyGnApp } from "@core/gn-app";
 import type { AnyGnModule } from "@core/gn-module";
@@ -8,7 +9,7 @@ import { createLogger } from "@core/helpers/logger";
 import { cacheDriverMiddleware } from "@core/middleware/cache-middleware";
 import { corsMiddleware } from "@core/middleware/cors-middleware";
 import { errorMiddleware } from "@core/middleware/error-middleware";
-import { loggerMiddleware } from "@core/middleware/logger-middleware";
+import { logRequest, loggerMiddleware } from "@core/middleware/logger-middleware";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
@@ -109,11 +110,17 @@ export async function createServerAppWithRuntime(
       },
     );
 
-  const moduleArray = Array.isArray(modules) ? modules : [modules];
+  const moduleArray: ReadonlyArray<ServerModule> = Array.isArray(modules) ? modules : [modules];
+  const namespaceOf = (module: ServerModule) =>
+    "namespace" in module ? module.namespace : undefined;
 
-  for (const module of moduleArray) {
+  // Root apps match every path: mounted first, they would also wrap the modules' requests.
+  for (const module of [
+    ...moduleArray.filter(namespaceOf),
+    ...moduleArray.filter((module) => !namespaceOf(module)),
+  ]) {
     const router = module["~router"];
-    const namespace = "namespace" in module ? module.namespace : undefined;
+    const namespace = namespaceOf(module);
 
     if (!router) {
       resolvedRuntime.console.error(
@@ -123,21 +130,10 @@ export async function createServerAppWithRuntime(
       continue;
     }
 
-    if (namespace) {
-      app
-        .use(`/${namespace}/*`, loggerMiddleware(module), async (c, next) => {
-          module["~context"] = c;
-          await next();
-        })
-        .route("/", router);
-      continue;
-    }
-
     app
-      .use("/*", loggerMiddleware(module), async (c, next) => {
-        module["~context"] = c;
-        await next();
-      })
+      .use(namespace ? `/${namespace}/*` : "/*", (c, next) =>
+        runInRequestScope(c, () => logRequest(c, next, module.logger)),
+      )
       .route("/", router);
   }
 

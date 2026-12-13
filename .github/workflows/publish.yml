@@ -24,6 +24,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Install minimum supported Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.4.0
+
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -34,6 +39,21 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Build package
+        run: bun run build
+
+      - name: Run tests
+        run: bun run test
+
+      - name: Check package runs on Node
+        run: |
+          node --input-type=module -e "
+            import { createRequire } from 'node:module';
+            const { exports } = createRequire(import.meta.url)('./package.json');
+            for (const entry of Object.keys(exports)) await import(entry.replace('.', 'glim-node'));
+          "
+          node dist/bin/index.js --version
 
       - name: Configure Git user
         run: |

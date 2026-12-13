@@ -1,11 +1,11 @@
 import { sValidator } from "@hono/standard-validator";
-import { client, mstask } from "@ms-task";
+import { client, mstask } from "#ms-task/index.ts";
 import {
   createTaskUseCase,
   deleteTaskUseCase,
   getTasksUseCase,
   getTaskUseCase,
-} from "@ms-task/use-cases/tasks";
+} from "#ms-task/use-cases/tasks.ts";
 import {
   authMiddleware,
   bifrostMiddleware,
@@ -30,13 +30,13 @@ const routerV1 = new Hono()
       throw new HTTPException(400);
     }
 
-    mstask.invalidateCacheMiddleware(client.private.tasks.$url());
-    mstask.invalidateCacheMiddlewareByUser(
+    void mstask.invalidateCacheMiddleware(client.private.tasks.$url());
+    void mstask.invalidateCacheMiddlewareByUser(
       client.v1.tasks.$url(),
       client.v1.tasks[":id"].$url({ param: { id: "*" } }),
     );
 
-    mstask.notification.publish("criacao-task", JSON.stringify(task));
+    void mstask.notification.publish("criacao-task", JSON.stringify(task));
 
     return c.json(task, 201);
   })
@@ -47,7 +47,7 @@ const routerV1 = new Hono()
       throw new HTTPException(404);
     }
 
-    mstask.httpMsStatistic.post({ path: "/task", body: { id: task.id } });
+    void mstask.httpMsStatistic.post({ path: "/task", body: { id: task.id } });
 
     return c.json(task);
   })

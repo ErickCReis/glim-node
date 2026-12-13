@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
 import { createAppWithRuntime, createModuleWithRuntime } from "../../src/_internal/gn-factory";
+import { runInRequestScope } from "../../src/_internal/request-scope";
 import { createCacheDriver, createLoggerMock } from "../fixtures";
 
 describe("gn factory", () => {
@@ -113,15 +114,17 @@ describe("gn factory", () => {
       },
     );
 
-    module["~context"] = {
+    const context = {
       var: {
         driver,
         auth: { id: 7 },
       },
     } as never;
 
-    await module.invalidateCacheMiddleware(new URL("https://api.example.com/tasks*"));
-    await module.invalidateCacheMiddlewareByUser(new URL("https://api.example.com/tasks*"));
+    await runInRequestScope(context, async () => {
+      await module.invalidateCacheMiddleware(new URL("https://api.example.com/tasks*"));
+      await module.invalidateCacheMiddlewareByUser(new URL("https://api.example.com/tasks*"));
+    });
 
     expect(store.get("CACHE_REQUEST:0")?.has("/tasks:hash-a")).toBe(false);
     expect(store.get("CACHE_REQUEST:0")?.has("/users:hash-b")).toBe(true);

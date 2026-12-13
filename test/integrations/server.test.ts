@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { Hono } from "hono";
+import { getRequestContext } from "../../src/_internal/request-scope";
 import { createLoggerMock, createNodeServerEnv } from "../fixtures";
 import { withEnv } from "../support";
 
@@ -70,9 +71,13 @@ describe("server integrations", () => {
         APP_CORS_ORIGIN: "*",
       },
       async () => {
+        let pathSeenInScope: string | undefined;
         const router = new Hono({ strict: false }).basePath("billing").route(
           "/",
-          new Hono().get("/ping", (c) => c.text("pong")),
+          new Hono().get("/ping", (c) => {
+            pathSeenInScope = getRequestContext()?.req.path;
+            return c.text("pong");
+          }),
         );
         const module = {
           namespace: "billing",
@@ -96,7 +101,7 @@ describe("server integrations", () => {
 
         const ping = await app.request("http://localhost/billing/ping", {}, createNodeServerEnv());
         expect(await ping.text()).toBe("pong");
-        expect(module["~context"]).not.toBeNull();
+        expect(pathSeenInScope).toBe("/billing/ping");
 
         const imAlive = await app.request(
           "http://localhost/im-alive/db?force=true",

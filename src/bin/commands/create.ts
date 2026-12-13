@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { cancel, isCancel, log, select, tasks } from "@clack/prompts";
+import { currentRuntime, type Runtime, runtimes } from "@core/bin/runtimes";
 import { execCommand } from "@core/bin/utils";
 
 type TaskDefinition = {
@@ -44,11 +45,25 @@ function resolveRuntime(runtime: Partial<CreateProjectRuntime> = {}): CreateProj
   };
 }
 
-async function getAvailableTemplates(runtime: CreateProjectRuntime) {
-  const entries = await runtime.fs.readdir(runtime.getTemplatesDir(), {
+async function getAvailableTemplates(runtime: CreateProjectRuntime, templatesDir: string) {
+  const entries = await runtime.fs.readdir(templatesDir, {
     withFileTypes: true,
   });
   return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+}
+
+async function prompt<T extends string>(
+  runtime: CreateProjectRuntime,
+  options: Parameters<typeof select<T>>[0],
+) {
+  const selected = await runtime.select(options);
+
+  if (runtime.isCancel(selected)) {
+    runtime.cancel("Operação cancelada.");
+    runtime.exit(1);
+  }
+
+  return selected as T;
 }
 
 async function selectTemplate(runtime: CreateProjectRuntime, templates: string[]) {
@@ -57,42 +72,53 @@ async function selectTemplate(runtime: CreateProjectRuntime, templates: string[]
     return templates[0] as string;
   }
 
-  const templateSelected = await runtime.select({
+  return prompt(runtime, {
     message: "Selecione um template para o projeto",
-    options: templates.map((template) => ({
-      label: template,
-      value: template,
-    })),
+    options: templates.map((template) => ({ label: template, value: template })),
   });
-
-  if (runtime.isCancel(templateSelected)) {
-    runtime.cancel("Operação cancelada.");
-    runtime.exit(1);
-  }
-
-  return templateSelected as string;
 }
 
-export async function createProject(projectName: string) {
-  return createProjectWithRuntime(projectName);
+async function selectProjectRuntime(runtime: CreateProjectRuntime, choice?: Runtime) {
+  if (choice) {
+    return choice;
+  }
+
+  return prompt<Runtime>(runtime, {
+    message: "Selecione o runtime do projeto",
+    initialValue: currentRuntime(),
+    options: Object.entries(runtimes).map(([value, profile]) => ({
+      label: profile.label,
+      value: value as Runtime,
+    })),
+  });
+}
+
+export async function createProject(projectName: string, projectRuntime?: Runtime) {
+  return createProjectWithRuntime(projectName, projectRuntime);
 }
 
 export async function createProjectWithRuntime(
   projectName: string,
+  projectRuntime?: Runtime,
   runtime: Partial<CreateProjectRuntime> = {},
 ) {
   const resolvedRuntime = resolveRuntime(runtime);
   resolvedRuntime.log.step("Criando novo projeto");
 
-  const templates = await getAvailableTemplates(resolvedRuntime);
+  const selectedRuntime = await selectProjectRuntime(resolvedRuntime, projectRuntime);
+  const profile = runtimes[selectedRuntime];
+  resolvedRuntime.log.info(`Utilizando runtime: ${profile.label}`);
+
+  const templatesDir = resolvedRuntime.path.join(
+    resolvedRuntime.getTemplatesDir(),
+    selectedRuntime,
+  );
+  const templates = await getAvailableTemplates(resolvedRuntime, templatesDir);
   const selectedTemplate = await selectTemplate(resolvedRuntime, templates);
 
   resolvedRuntime.log.info(`Utilizando template: ${selectedTemplate}`);
 
-  const templatePath = resolvedRuntime.path.join(
-    resolvedRuntime.getTemplatesDir(),
-    selectedTemplate,
-  );
+  const templatePath = resolvedRuntime.path.join(templatesDir, selectedTemplate);
   const targetPath = resolvedRuntime.path.join(resolvedRuntime.cwd(), projectName);
 
   try {
@@ -109,20 +135,21 @@ export async function createProjectWithRuntime(
       {
         title: "Copiando template",
         task: async () => {
-          await copyDirectory(resolvedRuntime, templatePath, targetPath, [
-            "node_modules",
-            ".env",
-            "dist",
-            "bun.lock",
-            "bun.lockb",
-          ]);
+          await resolvedRuntime.fs.cp(templatePath, targetPath, { recursive: true });
+          await resolvedRuntime.fs.rename(
+            resolvedRuntime.path.join(targetPath, "_gitignore"),
+            resolvedRuntime.path.join(targetPath, ".gitignore"),
+          );
 
           const packageJsonPath = resolvedRuntime.path.join(targetPath, "package.json");
           const packageJson = JSON.parse(
             await resolvedRuntime.fs.readFile(packageJsonPath, "utf-8"),
           );
           packageJson.name = projectName;
-          await resolvedRuntime.fs.writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));
+          await resolvedRuntime.fs.writeFile(
+            packageJsonPath,
+            `${JSON.stringify(packageJson, null, 2)}\n`,
+          );
 
           await resolvedRuntime.fs.copyFile(
             resolvedRuntime.path.join(targetPath, ".env.example"),
@@ -148,17 +175,26 @@ export async function createProjectWithRuntime(
         },
       },
       {
-        title: "Instalando dependências",
+        title: "Gerando lockfile",
         task: async () => {
-          await resolvedRuntime.execCommand(
-            "bun",
-            ["install", "--save-text-lockfile", "--lockfile-only"],
-            {
-              cwd: targetPath,
-              stdio: "ignore",
-            },
-          );
-          return "Dependências instaladas com sucesso!";
+          try {
+            await resolvedRuntime.execCommand(
+              profile.lockfile.command,
+              [...profile.lockfile.args],
+              {
+                cwd: targetPath,
+                stdio: "ignore",
+              },
+            );
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+              throw error;
+            }
+
+            return `${profile.lockfile.command} não encontrado, o lockfile será gerado no primeiro "docker compose up"`;
+          }
+
+          return "Lockfile gerado com sucesso!";
         },
       },
       {
@@ -187,36 +223,5 @@ export async function createProjectWithRuntime(
   2. docker compose up`);
   } catch (error) {
     throw new Error(`Falha ao criar projeto: ${(error as Error).message}`);
-  }
-}
-
-async function copyDirectory(
-  runtime: CreateProjectRuntime,
-  source: string,
-  target: string,
-  exclude: string[] = [],
-) {
-  await runtime.fs.mkdir(target, { recursive: true });
-  const entries = await runtime.fs.readdir(source, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const sourcePath = runtime.path.join(source, entry.name);
-    const targetPath = runtime.path.join(target, entry.name);
-
-    if (exclude.includes(entry.name)) {
-      continue;
-    }
-
-    if (entry.name === "_gitignore") {
-      await runtime.fs.copyFile(sourcePath, runtime.path.join(target, ".gitignore"));
-      continue;
-    }
-
-    if (entry.isDirectory()) {
-      await copyDirectory(runtime, sourcePath, targetPath, exclude);
-      continue;
-    }
-
-    await runtime.fs.copyFile(sourcePath, targetPath);
   }
 }

@@ -3,7 +3,7 @@ import { authMiddleware, cacheMiddleware, cacheMiddlewareByUser } from "glim-nod
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { createTask, deleteTask, getTask, getTasks } from "./services/tasks";
+import { createTask, deleteTask, getTask, getTasks } from "./services/tasks.ts";
 
 const routerV1 = new Hono()
   .basePath("/v1")

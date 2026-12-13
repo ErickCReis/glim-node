@@ -1,5 +1,5 @@
 import { createApp } from "glim-node";
-import { router } from "./router";
+import { router } from "./router.ts";
 
 export const app = await createApp({
   db: {

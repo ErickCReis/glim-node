@@ -1,9 +1,9 @@
 import { log } from "@clack/prompts";
-import { createTempDrizzleConfig, execCommand, isAppStructure } from "@core/bin/utils";
+import { createTempDrizzleConfig, drizzleKit, isAppStructure } from "@core/bin/utils";
 
 type GenerateMigrationRuntime = {
   createTempDrizzleConfig?: typeof createTempDrizzleConfig;
-  execCommand?: typeof execCommand;
+  drizzleKit?: typeof drizzleKit;
   isAppStructure?: typeof isAppStructure;
   log?: Pick<typeof log, "info" | "step">;
 };
@@ -11,7 +11,7 @@ type GenerateMigrationRuntime = {
 function resolveRuntime(runtime: GenerateMigrationRuntime = {}) {
   return {
     createTempDrizzleConfig: runtime.createTempDrizzleConfig ?? createTempDrizzleConfig,
-    execCommand: runtime.execCommand ?? execCommand,
+    drizzleKit: runtime.drizzleKit ?? drizzleKit,
     isAppStructure: runtime.isAppStructure ?? isAppStructure,
     log: runtime.log ?? log,
   };
@@ -32,19 +32,16 @@ export async function generateMigrationWithRuntime(
   const schemaPath = isApp ? "./src/db/models/" : `./modules/${moduleInput}/db/models/`;
   const outPath = isApp ? "./src/db/migrations" : `./modules/${moduleInput}/db/migrations`;
 
-  const drizzleConfigPath = await resolvedRuntime.createTempDrizzleConfig({
+  const runDrizzleKit = resolvedRuntime.drizzleKit();
+
+  await using drizzleConfig = await resolvedRuntime.createTempDrizzleConfig({
     dialect: "postgresql",
     schema: schemaPath,
     out: outPath,
   });
 
   try {
-    await resolvedRuntime.execCommand("bun", [
-      "x",
-      "drizzle-kit",
-      "generate",
-      `--config=${drizzleConfigPath}`,
-    ]);
+    await runDrizzleKit(["generate", `--config=${drizzleConfig.path}`]);
     resolvedRuntime.log.info("Migrations geradas com sucesso!");
   } catch {
     throw new Error("Não foi possível gerar as migrations");

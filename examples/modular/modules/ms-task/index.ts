@@ -1,4 +1,4 @@
-import { router } from "@ms-task/router";
+import { router } from "#ms-task/router.ts";
 import { createModule } from "glim-node";
 
 export const mstask = await createModule("ms-task", {

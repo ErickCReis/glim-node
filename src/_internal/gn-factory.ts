@@ -5,6 +5,7 @@ import {
   type FeatureResultMap,
 } from "@core/_internal/features";
 import { createImAlive, type ImAliveFn } from "@core/_internal/im-alive";
+import { getRequestContext, getRequestLogger } from "@core/_internal/request-scope";
 import { cacheRequest } from "@core/helpers/cache-request";
 import { coreEnv } from "@core/helpers/env";
 import { createLogger, type Logger } from "@core/helpers/logger";
@@ -22,10 +23,10 @@ type GnFactoryRuntime = {
 
 type GnBase = {
   env: typeof coreEnv;
-  logger: Logger;
+  readonly logger: Logger;
   imAlive: ImAliveFn;
 
-  "~context": Context | null;
+  readonly "~context": Context | null;
   "~router": Hono | null;
   loadRouter: (router: Hono) => (...args: Parameters<typeof hc>) => ReturnType<typeof hc>;
 
@@ -48,12 +49,17 @@ function resolveRuntime(runtime: GnFactoryRuntime = {}) {
 }
 
 function createBase(namespace: string | undefined, runtime: ReturnType<typeof resolveRuntime>) {
+  const baseLogger = runtime.createLogger(namespace);
   const base: GnBase & { namespace?: string } = {
     env: coreEnv,
-    logger: runtime.createLogger(namespace),
+    get logger() {
+      return getRequestLogger(baseLogger);
+    },
     imAlive: async () => ({}) as never,
 
-    "~context": null,
+    get "~context"() {
+      return getRequestContext();
+    },
     "~router": null,
     loadRouter(router: Hono) {
       this["~router"] = namespace

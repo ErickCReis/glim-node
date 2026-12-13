@@ -22,6 +22,7 @@
     /* If NOT transpiling with TypeScript: */
     "module": "preserve",
     "noEmit": true,
+    "allowImportingTsExtensions": true,
 
     /* AND if you're building for a library: */
     "declaration": true,

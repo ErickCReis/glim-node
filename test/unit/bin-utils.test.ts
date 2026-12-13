@@ -1,6 +1,15 @@
 import { describe, expect, it, mock } from "bun:test";
 import { EventEmitter } from "node:events";
-import { createTempDrizzleConfig, execCommand, isAppStructure } from "../../src/bin/utils";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { isRuntime } from "../../src/bin/runtimes";
+import {
+  createTempDrizzleConfig,
+  execCommand,
+  isAppStructure,
+  resolvePackageBin,
+} from "../../src/bin/utils";
 
 describe("bin utils", () => {
   it("detects app structure from the provided cwd", async () => {
@@ -23,27 +32,23 @@ describe("bin utils", () => {
     ).toBe(false);
   });
 
-  it("writes drizzle configs using the injected runtime", async () => {
-    const writeFile = mock(async () => undefined);
-
-    const filePath = await createTempDrizzleConfig(
-      {
+  it("writes a temp drizzle config and removes it on dispose", async () => {
+    let configPath: string;
+    {
+      await using config = await createTempDrizzleConfig({
         dialect: "postgresql",
         schema: "./src/db/models",
         out: "./src/db/migrations",
-      } as never,
-      {
-        now: () => 123,
-        tmpdir: () => "/tmp/glim",
-        writeFile,
-      },
-    );
+      });
+      configPath = config.path;
 
-    expect(filePath).toBe("/tmp/glim/drizzle.config.123.ts");
-    expect(writeFile).toHaveBeenCalledWith(
-      "/tmp/glim/drizzle.config.123.ts",
-      expect.stringContaining('defineConfig({"dialect":"postgresql"'),
-    );
+      expect(path.basename(configPath)).toBe("drizzle.config.ts");
+      expect(await readFile(configPath, "utf8")).toBe(
+        'export default {"dialect":"postgresql","schema":"./src/db/models","out":"./src/db/migrations"};\n',
+      );
+    }
+
+    expect(existsSync(path.dirname(configPath))).toBe(false);
   });
 
   it("resolves successful commands through the injected spawn implementation", async () => {
@@ -73,5 +78,38 @@ describe("bin utils", () => {
     expect(execCommand("bun", ["test"], {}, { spawn: spawn as never })).rejects.toThrow(
       "Process exited with code 2",
     );
+  });
+});
+
+describe("resolvePackageBin", () => {
+  const repoRoot = path.join(import.meta.dir, "..", "..");
+
+  it("resolves the executable of a package installed in the project", () => {
+    const bin = resolvePackageBin("drizzle-kit", repoRoot);
+    expect(bin.endsWith(path.join("drizzle-kit", "bin.cjs"))).toBe(true);
+    expect(existsSync(bin)).toBe(true);
+  });
+
+  it("resolves the executable when cwd is a relative path", () => {
+    const relativeRoot = path.relative(process.cwd(), repoRoot) || ".";
+    const bin = resolvePackageBin("drizzle-kit", relativeRoot);
+    expect(bin.endsWith(path.join("drizzle-kit", "bin.cjs"))).toBe(true);
+    expect(existsSync(bin)).toBe(true);
+  });
+
+  it("explains how to fix a missing package", () => {
+    expect(() => resolvePackageBin("definitely-not-installed-pkg", repoRoot)).toThrow(
+      'Pacote "definitely-not-installed-pkg" não encontrado',
+    );
+  });
+});
+
+describe("isRuntime", () => {
+  it("accepts only own runtime keys", () => {
+    expect(isRuntime("bun")).toBe(true);
+    expect(isRuntime("node")).toBe(true);
+    expect(isRuntime("toString")).toBe(false);
+    expect(isRuntime("constructor")).toBe(false);
+    expect(isRuntime("deno")).toBe(false);
   });
 });

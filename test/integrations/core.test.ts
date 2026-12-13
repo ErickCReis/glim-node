@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { Hono } from "hono";
+import { runInRequestScope } from "../../src/_internal/request-scope";
 import { createApp } from "../../src/gn-app";
 import { createModule } from "../../src/gn-module";
 import { withCwd, withEnv, withTempDir } from "../support";
@@ -95,14 +96,18 @@ describe("core integrations", () => {
             const response = await mountedRouter.request("http://localhost/billing/ping");
             expect(await response.text()).toBe("pong");
 
-            module["~context"] = {
+            const context = {
               var: {
                 driver: cacheDriver,
                 auth: { id: 7 },
               },
             } as never;
-            await module.invalidateCacheMiddleware(new URL("https://api.example.com/tasks*"));
-            await module.invalidateCacheMiddlewareByUser(new URL("https://api.example.com/tasks*"));
+            await runInRequestScope(context, async () => {
+              await module.invalidateCacheMiddleware(new URL("https://api.example.com/tasks*"));
+              await module.invalidateCacheMiddlewareByUser(
+                new URL("https://api.example.com/tasks*"),
+              );
+            });
 
             expect(cacheDriver.hdel).toHaveBeenNthCalledWith(1, "CACHE_REQUEST:0", "/tasks:hash-a");
             expect(cacheDriver.hdel).toHaveBeenNthCalledWith(2, "CACHE_REQUEST:7", "/tasks:hash-a");

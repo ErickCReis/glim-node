@@ -1,4 +1,4 @@
-import { mstask } from "@ms-task";
+import { mstask } from "#ms-task/index.ts";
 import { start } from "glim-node/server";
 
-start([mstask]);
+await start([mstask]);

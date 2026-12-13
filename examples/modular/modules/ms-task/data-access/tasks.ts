@@ -1,5 +1,5 @@
-import { mstask } from "@ms-task";
-import { models } from "@ms-task/db";
+import { mstask } from "#ms-task/index.ts";
+import { models } from "#ms-task/db/index.ts";
 import { eq } from "drizzle-orm";
 
 export async function getTasks() {

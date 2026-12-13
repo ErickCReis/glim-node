@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createProject } from "../../src/bin/commands/create";
 import { generateMigration } from "../../src/bin/commands/migrate-gen";
 import { runMigrations } from "../../src/bin/commands/migrate-up";
 import packageJson from "../../package.json" with { type: "json" };
-import { withCwd, withEnv, withSuppressedOutput, withTempDir } from "../support";
+import { withCwd, withEnv, withSuppressedOutput, withTempDir, writeTemplate } from "../support";
 
 async function writeExecutable(filePath: string, source: string) {
   await writeFile(filePath, source);
@@ -17,18 +18,9 @@ describe("cli integrations", () => {
   it("creates a project from a temp template directory", async () => {
     await withTempDir("glim-create-template", async (templateRoot) => {
       const templatesDir = path.join(templateRoot, "templates");
-      const templateDir = path.join(templatesDir, "single-app");
       const binDir = path.join(templateRoot, "bin");
-      await mkdir(path.join(templateDir, "docker"), { recursive: true });
+      await writeTemplate(templatesDir, "bun");
       await mkdir(binDir, { recursive: true });
-      await writeFile(
-        path.join(templateDir, "package.json"),
-        JSON.stringify({ name: "template-name", version: "1.0.0" }, null, 2),
-      );
-      await writeFile(path.join(templateDir, ".env.example"), "APP_NAME=test\n");
-      await writeFile(path.join(templateDir, "_gitignore"), "node_modules\n");
-      await writeFile(path.join(templateDir, "docker", "init-app.sh"), "#!/bin/sh\n");
-      await writeFile(path.join(templateDir, "docker", "init-localstack.sh"), "#!/bin/sh\n");
       const commandsLog = path.join(templateRoot, "commands.log");
       await writeFile(commandsLog, "");
       await writeExecutable(
@@ -61,7 +53,7 @@ exit 0
               PATH: `${binDir}:${process.env.PATH ?? ""}`,
             },
             async () => {
-              await withSuppressedOutput(() => createProject("acme-app"));
+              await withSuppressedOutput(() => createProject("acme-app", "bun"));
             },
           );
 
@@ -79,7 +71,7 @@ exit 0
           expect(commands).toEqual([
             "chmod:+x init-app.sh",
             "chmod:+x init-localstack.sh",
-            "bun:install --save-text-lockfile --lockfile-only",
+            "bun:install --lockfile-only",
             "git:init",
             "git:add .",
             "git:commit -m initial commit",
@@ -91,26 +83,35 @@ exit 0
 
   it("generates and applies migrations with the expected drizzle config", async () => {
     await withTempDir("glim-migrate", async (cwd) => {
-      const binDir = path.join(cwd, "bin");
       const commandsLog = path.join(cwd, "commands.log");
 
       await mkdir(path.join(cwd, "modules", "billing", "db", "models"), {
         recursive: true,
       });
-      await mkdir(binDir, { recursive: true });
-      await writeFile(commandsLog, "");
-      await writeExecutable(
-        path.join(binDir, "bun"),
-        `#!/bin/sh
-echo "bun:$@" >> "${commandsLog}"
-exit 0
-`,
+      // Fake drizzle-kit that logs its args and the config it was given.
+      const drizzleKitDir = path.join(cwd, "node_modules", "drizzle-kit");
+      await mkdir(drizzleKitDir, { recursive: true });
+      await writeFile(
+        path.join(drizzleKitDir, "package.json"),
+        JSON.stringify({
+          name: "drizzle-kit",
+          main: "index.js",
+          bin: { "drizzle-kit": "./bin.cjs" },
+        }),
       );
+      await writeFile(path.join(drizzleKitDir, "index.js"), "");
+      await writeFile(
+        path.join(drizzleKitDir, "bin.cjs"),
+        `const fs = require("node:fs");
+const args = process.argv.slice(2);
+const config = fs.readFileSync(args.find((arg) => arg.startsWith("--config=")).slice(9), "utf8");
+fs.appendFileSync(${JSON.stringify(commandsLog)}, JSON.stringify({ args, config }) + "\\n");`,
+      );
+      await writeFile(commandsLog, "");
 
       await withCwd(cwd, async () => {
         await withEnv(
           {
-            PATH: `${binDir}:${process.env.PATH ?? ""}`,
             DB_BILLING_HOST: "db.local",
             DB_BILLING_DATABASE: "billing",
             DB_BILLING_USERNAME: "user",
@@ -125,23 +126,24 @@ exit 0
         );
       });
 
-      const commands = (await readFile(commandsLog, "utf8")).trim().split("\n");
-      expect(commands).toHaveLength(2);
-      expect(commands[0]).toContain("bun:x drizzle-kit generate");
-      expect(commands[1]).toContain("bun:x drizzle-kit migrate");
+      const runs = (await readFile(commandsLog, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { args: string[]; config: string });
+      const [generate, migrate] = runs;
 
-      const generateConfigPath = commands[0]?.split("--config=")[1];
-      const migrateConfigPath = commands[1]?.split("--config=")[1];
-      expect(generateConfigPath).toBeTruthy();
-      expect(migrateConfigPath).toBeTruthy();
+      expect(generate?.args[0]).toBe("generate");
+      expect(generate?.config).toContain('"schema":"./modules/billing/db/models/"');
+      expect(generate?.config).toContain('"out":"./modules/billing/db/migrations"');
+      expect(migrate?.args[0]).toBe("migrate");
+      expect(migrate?.config).toContain('"url":"postgresql://user:pw@db.local/billing"');
+      expect(migrate?.config).toContain('"out":"./modules/billing/db/migrations"');
 
-      const generateConfig = await readFile(generateConfigPath as string, "utf8");
-      const migrateConfig = await readFile(migrateConfigPath as string, "utf8");
-
-      expect(generateConfig).toContain('"schema":"./modules/billing/db/models/"');
-      expect(generateConfig).toContain('"out":"./modules/billing/db/migrations"');
-      expect(migrateConfig).toContain('"url":"postgresql://user:pw@db.local/billing"');
-      expect(migrateConfig).toContain('"out":"./modules/billing/db/migrations"');
+      expect(runs).toHaveLength(2);
+      for (const { args } of runs) {
+        const configPath = args.find((arg) => arg.startsWith("--config="))?.slice(9);
+        expect(existsSync(configPath as string)).toBe(false);
+      }
     });
   });
 });

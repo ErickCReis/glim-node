@@ -16,10 +16,10 @@ type DropFirst<T extends unknown[]> = T extends [unknown, ...infer U] ? U : neve
 export type BaseModule<TNamespace extends string = string> = {
   namespace: TNamespace;
   env: typeof coreEnv;
-  logger: Logger;
+  readonly logger: Logger;
   imAlive: ImAliveFn;
 
-  "~context": Context | null;
+  readonly "~context": Context | null;
   "~router": Hono | null;
   loadRouter: <TRouter extends Hono, Thc extends typeof hc<TRouter> = typeof hc<TRouter>>(
     router: TRouter,

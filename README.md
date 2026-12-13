@@ -1,33 +1,41 @@
 # Glim Node
 
-TypeScript-first primitives for building Hono services on Bun, plus a CLI that scaffolds projects and runs Drizzle migrations.
+TypeScript-first primitives for building Hono services on Node.js or Bun, plus a CLI that scaffolds projects and runs Drizzle migrations.
 
 It gives you a typed app or module instance with environment-backed clients for databases, cache, storage, notifications, and outbound HTTP.
 
 ## CLI
 
-Install the CLI first:
+Run the CLI without installing it:
 
 ```bash
-bun add -g glim-node
-```
-
-Or run it without installing:
-
-```bash
+npx glim-node create
+# or
 bunx glim-node create
 ```
+
+Or install it globally (`npm i -g glim-node` or `bun add -g glim-node`). The binary is `gn`, and it runs on whichever runtime launched it.
 
 ### Create a project
 
 ```bash
 gn create --name my-app
+gn create --name my-app --runtime node
 ```
+
+`gn create` asks for the runtime when `--runtime` is not given:
+
+- `node`: Node.js `>= 24.4` with npm. It runs TypeScript natively (type stripping, `--watch`, `--env-file`, `node --run`).
+- `bun`: Bun `>= 1.3.11`.
+
+Both runtimes run the same sources. Projects use explicit `.ts` import extensions and package.json `imports` (`#...`) instead of tsconfig path aliases.
 
 Templates:
 
 - `single-app`
 - `modular`
+
+Generated projects run inside Docker (`docker compose up`), so the runtime you pick doesn't need to be installed on your machine.
 
 ### Generate migrations
 
@@ -45,9 +53,11 @@ gn migrate:up --module ms-task
 
 For modular projects, the CLI can prompt for a module when needed. For single-app projects, it auto-detects the layout from `src/db/models`.
 
+The migration commands run the project's own `drizzle-kit`, so install it as a dev dependency.
+
 ## Requirements
 
-- Bun `>= 1.3.11`
+- Node.js `>= 24.4` or Bun `>= 1.3.11`
 - TypeScript projects using ESM
 
 ## Installation
@@ -55,27 +65,27 @@ For modular projects, the CLI can prompt for a module when needed. For single-ap
 Install the package:
 
 ```bash
-bun add glim-node
+npm install glim-node
 ```
 
 Install the integrations you actually use:
 
 ```bash
 # Postgres
-bun add pg drizzle-orm
-bun add -d @types/pg drizzle-kit
+npm install pg drizzle-orm
+npm install -D @types/pg drizzle-kit
 
 # MySQL
-bun add mysql2 drizzle-orm
+npm install mysql2 drizzle-orm
 
 # Redis
-bun add ioredis
+npm install ioredis
 
 # AWS
-bun add @aws-sdk/client-s3 @aws-sdk/client-sns
+npm install @aws-sdk/client-s3 @aws-sdk/client-sns
 ```
 
-After installation, the binary is `gn`.
+With Bun, use `bun add` and `bun add -d` instead.
 
 ## App Shapes
 
@@ -156,6 +166,10 @@ await start(app);
 
 `start()` accepts either a single app/module or an array.
 
+### Logging
+
+`app.logger` (and `module.logger`) is a [pino](https://getpino.io) logger. Inside a request it is tagged with that request's `trace-id`, which is also sent back in the `trace-id` response header. Outside a request it is the plain app logger.
+
 ## Environment Variable Conventions
 
 Environment keys are derived from:
@@ -197,3 +211,16 @@ DB_MS_TASK_DATABASE="postgres"
 DB_MS_TASK_USERNAME="postgres"
 DB_MS_TASK_PASSWORD="mypassword"
 ```
+
+## Developing glim-node
+
+Working on the library itself uses Bun (package manager, test runner and scripts):
+
+```bash
+bun install
+bun run build   # tsdown
+bun run test    # bun test + type tests
+bun run check   # oxfmt, oxlint and tsrs
+```
+
+Users of the published package don't need Bun.

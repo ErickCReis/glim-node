@@ -2,10 +2,16 @@
   "name": "task-api",
   "version": "0.0.0",
   "type": "module",
+  "main": "./modules/index.ts",
+  "imports": {
+    "#*": "./modules/*"
+  },
   "scripts": {
     "build": "tsrs",
     "check": "oxfmt && oxlint --fix && tsrs --noEmit",
-    "dev": "bun --watch --env-file=.env ./modules/index.ts"
+    "dev": "bun --watch --env-file=.env ./modules/index.ts",
+    "migrate:gen": "bun ../../dist/bin/index.js migrate:gen",
+    "migrate:up": "bun ../../dist/bin/index.js migrate:up"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
