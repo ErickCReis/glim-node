@@ -163,7 +163,7 @@ export async function createProjectWithRuntime(
         title: "Configurando permissões dos scripts",
         task: async () => {
           const dockerPath = resolvedRuntime.path.join(targetPath, "docker");
-          const scripts = ["init-app.sh", "init-localstack.sh"];
+          const scripts = ["init-app.sh", "init-aws.sh"];
 
           for (const script of scripts) {
             await resolvedRuntime.execCommand("chmod", ["+x", script], {

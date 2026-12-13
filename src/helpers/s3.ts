@@ -24,6 +24,7 @@ export function createS3Client(config: S3Config): S3 {
   const s3Client = new S3Client({
     region: config.region,
     endpoint: config.endpoint,
+    forcePathStyle: Boolean(config.endpoint),
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,

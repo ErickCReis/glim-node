@@ -90,5 +90,5 @@ export async function writeTemplate(templatesDir: string, runtime: string) {
   await writeFile(path.join(templateDir, ".env.example"), "APP_NAME=test\n");
   await writeFile(path.join(templateDir, "_gitignore"), "node_modules\n");
   await writeFile(path.join(templateDir, "docker", "init-app.sh"), "#!/bin/sh\n");
-  await writeFile(path.join(templateDir, "docker", "init-localstack.sh"), "#!/bin/sh\n");
+  await writeFile(path.join(templateDir, "docker", "init-aws.sh"), "#!/bin/sh\n");
 }

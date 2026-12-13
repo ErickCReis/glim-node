@@ -70,7 +70,7 @@ exit 0
           const commands = (await readFile(commandsLog, "utf8")).trim().split("\n");
           expect(commands).toEqual([
             "chmod:+x init-app.sh",
-            "chmod:+x init-localstack.sh",
+            "chmod:+x init-aws.sh",
             "bun:install --lockfile-only",
             "git:init",
             "git:add .",

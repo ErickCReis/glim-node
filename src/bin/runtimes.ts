@@ -2,10 +2,10 @@
 export const runtimes = {
   bun: {
     label: "Bun",
-    image: "oven/bun:1.3.11-slim",
+    image: "oven/bun:1.4.5-slim",
     cacheVolume: { name: "bun_cache", path: "/root/.bun/install/cache" },
-    engines: { bun: ">=1.3.11" },
-    packageManager: "bun@1.3.11",
+    engines: { bun: ">=1.4.0" },
+    packageManager: "bun@1.4.5",
     install: "bun install",
     lockfile: { command: "bun", args: ["install", "--lockfile-only"] },
     dev: (entry: string) => `bun --watch --env-file=.env ${entry}`,

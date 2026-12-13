@@ -57,7 +57,7 @@ describe("createProjectWithRuntime", () => {
           },
           {
             command: "chmod",
-            args: ["+x", "init-localstack.sh"],
+            args: ["+x", "init-aws.sh"],
             cwd: path.join(projectDir, "docker"),
           },
           { command: "bun", args: ["install", "--lockfile-only"], cwd: projectDir },

@@ -6,7 +6,7 @@ import { createLogger } from "../../src/helpers/logger";
 import { getMysqlEnv } from "../../src/helpers/mysql";
 import { getPostgresEnv } from "../../src/helpers/postgres";
 import { getRedisEnv } from "../../src/helpers/redis";
-import { getS3Env } from "../../src/helpers/s3";
+import { createS3Client, getS3Env } from "../../src/helpers/s3";
 import { getSNSEnv } from "../../src/helpers/sns";
 import { time } from "../../src/helpers/time";
 import { ensureTrailingSlash, formatEnvKey } from "../../src/helpers/utils";
@@ -215,5 +215,27 @@ describe("helpers", () => {
         expect(logger.timestamp).toBeFunction();
       },
     );
+  });
+
+  it("uses path-style S3 requests with a custom endpoint", async () => {
+    const requests: string[] = [];
+    using server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        requests.push(`${request.headers.get("host")}${new URL(request.url).pathname}`);
+        return new Response("content");
+      },
+    });
+
+    const s3 = createS3Client({
+      region: "us-east-1",
+      endpoint: server.url.origin,
+      bucket: "uploads",
+      accessKeyId: "test",
+      secretAccessKey: "test",
+    });
+
+    expect(await s3.getObject("file.txt")).toBe("content");
+    expect(requests).toEqual([`${server.url.host}/uploads/file.txt`]);
   });
 });

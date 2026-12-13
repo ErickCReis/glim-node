@@ -26,7 +26,7 @@ gn create --name my-app --runtime node
 `gn create` asks for the runtime when `--runtime` is not given:
 
 - `node`: Node.js `>= 24.4` with npm. It runs TypeScript natively (type stripping, `--watch`, `--env-file`, `node --run`).
-- `bun`: Bun `>= 1.3.11`.
+- `bun`: Bun `>= 1.4`.
 
 Both runtimes run the same sources. Projects use explicit `.ts` import extensions and package.json `imports` (`#...`) instead of tsconfig path aliases.
 
@@ -57,7 +57,7 @@ The migration commands run the project's own `drizzle-kit`, so install it as a d
 
 ## Requirements
 
-- Node.js `>= 24.4` or Bun `>= 1.3.11`
+- Node.js `>= 24.4` or Bun `>= 1.4`
 - TypeScript projects using ESM
 
 ## Installation
