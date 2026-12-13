@@ -117,7 +117,6 @@ export default [
     splitting: true,
     dts: {
       inferTypes: true,
-      tsgo: true,
     },
     clean: true,
     plugins: [copyTemplates],

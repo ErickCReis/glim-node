@@ -34,7 +34,7 @@ class Redis extends IORedis {
 
 export type { Redis };
 
-export function createRedisClient(options: RedisOptions) {
+export function createRedisClient(options: RedisOptions & { replyMapping?: "legacy" }) {
   return new Redis(options);
 }
 
